@@ -22,6 +22,9 @@ that version's `ref`, prunes documents whose file no longer exists remotely
 file whose git blob SHA has changed since the last sync. Unchanged files are
 skipped entirely — their content is never re-fetched.
 
+Files are read at the commit the `ref` pointed to when the tree was fetched, so
+a push during or just before a sync never mixes old and new content.
+
 Finally, it stores the project's root files, such as its README and
 CHANGELOG (see [Project files](#project-files) below).
 
@@ -35,7 +38,9 @@ run either. A failed release lookup is reported and keeps the versions
 already registered. A version that fails to sync is reported, keeps its
 documents and is retried on the next run, while the remaining versions and
 projects still sync. `docs:sync` then exits with a failure status, so a
-scheduled run still shows the error. A queued project's job reports it and
+scheduled run still shows the error. A file that can't be stored, e.g.
+because its front matter isn't valid YAML, is handled the same way: the error
+names the file, and the version's other files still sync. A queued project's job reports it and
 completes, so the rest of the chain keeps going.
 
 ## Project files

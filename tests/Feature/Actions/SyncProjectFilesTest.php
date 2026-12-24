@@ -55,8 +55,8 @@ it('stores the configured root files at the default version ref, matching paths 
             'docs/README.md' => 'nested-sha',
             'LICENSE.md' => 'license-sha',
         ])),
-        'raw.githubusercontent.com/foxws/example/v2.0.0/README.md' => Http::response('# Example'),
-        'raw.githubusercontent.com/foxws/example/v2.0.0/changelog.md' => Http::response('## 2.0.0'),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/README.md' => Http::response('# Example'),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/changelog.md' => Http::response('## 2.0.0'),
     ]);
 
     app(SyncProjectFiles::class)->handle($project->load('versions'));
@@ -72,7 +72,7 @@ it('reads the files at HEAD while the project has no versions', function () {
 
     Http::fake([
         'api.github.com/repos/foxws/example/git/trees/HEAD*' => Http::response(fakeRootTree(['README.md' => 'readme-sha'])),
-        'raw.githubusercontent.com/foxws/example/HEAD/README.md' => Http::response('Intro.'),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/README.md' => Http::response('Intro.'),
     ]);
 
     app(SyncProjectFiles::class)->handle($project);
@@ -95,7 +95,7 @@ it('only fetches files whose blob sha changed', function () {
             'README.md' => 'readme-sha',
             'CHANGELOG.md' => 'new-sha',
         ])),
-        'raw.githubusercontent.com/foxws/example/HEAD/CHANGELOG.md' => Http::response('New.'),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/CHANGELOG.md' => Http::response('New.'),
     ]);
 
     app(SyncProjectFiles::class)->handle($project);
@@ -145,8 +145,8 @@ it('reports a file that fails to download and still stores the others', function
             'README.md' => 'readme-sha',
             'CHANGELOG.md' => 'changelog-sha',
         ])),
-        'raw.githubusercontent.com/foxws/example/HEAD/README.md' => Http::response(null, 503),
-        'raw.githubusercontent.com/foxws/example/HEAD/CHANGELOG.md' => Http::response('## 1.0.0'),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/README.md' => Http::response(null, 503),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/CHANGELOG.md' => Http::response('## 1.0.0'),
     ]);
 
     app(SyncProjectFiles::class)->handle($project);
@@ -196,4 +196,17 @@ it('keeps stored files missing from a truncated tree', function () {
     app(SyncProjectFiles::class)->handle($project);
 
     expect($project->file('NEWS.md'))->not->toBeNull();
+});
+
+it('keeps the stored files when the git tree comes back completely empty', function () {
+    $project = Project::factory()->create(['github_repository' => 'foxws/example']);
+    Document::factory()->file('README.md')->for($project)->create(['blob_sha' => 'readme-sha']);
+
+    Http::fake([
+        'api.github.com/repos/foxws/example/git/trees/HEAD*' => Http::response(['sha' => 'root-tree-sha', 'tree' => [], 'truncated' => false]),
+    ]);
+
+    app(SyncProjectFiles::class)->handle($project);
+
+    expect($project->files()->count())->toBe(1);
 });

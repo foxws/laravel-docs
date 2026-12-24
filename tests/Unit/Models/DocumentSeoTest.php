@@ -145,3 +145,20 @@ it('truncates a long excerpt to the given length', function () {
 
     expect($result)->toEndWith('...');
 });
+
+it('reads unquoted numbers in the seo front matter as text', function () {
+    $document = makeDocumentForSeo(documentSeo: ['title' => 2026, 'description' => 1.5], projectSeo: null);
+
+    expect($document->resolveSeoTitle())->toBe('2026')
+        ->and($document->resolveSeoDescription())->toBe('1.5');
+});
+
+it('ignores seo front matter that is not text', function () {
+    $document = makeDocumentForSeo(
+        documentSeo: ['title' => ['a', 'b'], 'description' => true],
+        projectSeo: ['title_pattern' => '%s — Foxws', 'description' => 'Project description'],
+    );
+
+    expect($document->resolveSeoTitle())->toBe('Installation — Foxws')
+        ->and($document->resolveSeoDescription())->toBe('Project description');
+});

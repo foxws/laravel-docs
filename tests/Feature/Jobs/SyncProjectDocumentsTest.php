@@ -7,10 +7,16 @@ use Foxws\Docs\Jobs\SyncProjectDocuments;
 use Foxws\Docs\Models\Document;
 use Foxws\Docs\Models\Project;
 use Foxws\Docs\Models\Version;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 
 beforeEach(function () {
     // These tests exercise the job's sync, not version auto-discovery.
@@ -29,7 +35,7 @@ it('syncs every version of the project matching its slug', function () {
             ],
             'truncated' => false,
         ], 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/installation.md' => Http::response("---\ntitle: Installation\n---\n\n# Installation", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/installation.md' => Http::response("---\ntitle: Installation\n---\n\n# Installation", 200),
     ]);
 
     $this->app->call([new SyncProjectDocuments('example'), 'handle']);
@@ -110,10 +116,43 @@ it('stores the project root files', function () {
             'tree' => [['path' => 'README.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'readme-sha', 'size' => 64, 'url' => '...']],
             'truncated' => false,
         ], 200),
-        'raw.githubusercontent.com/foxws/example/HEAD/README.md' => Http::response('Intro.', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/README.md' => Http::response('Intro.', 200),
     ]);
 
     $this->app->call([new SyncProjectDocuments('example'), 'handle']);
 
     expect(Project::findBySlug('example')?->file('README.md')?->body)->toBe('Intro.');
+});
+
+it('waits for an overlapping sync of the same project instead of failing on a worker with one try', function () {
+    config()->set('queue.default', 'database');
+    config()->set('docs.sync.queue.overlap_release_after', 0);
+
+    Schema::create('jobs', function (Blueprint $table) {
+        $table->id();
+        $table->string('queue')->index();
+        $table->longText('payload');
+        $table->unsignedTinyInteger('attempts');
+        $table->unsignedInteger('reserved_at')->nullable();
+        $table->unsignedInteger('available_at');
+        $table->unsignedInteger('created_at');
+    });
+
+    Event::fake([JobFailed::class]);
+
+    $job = new SyncProjectDocuments('missing');
+    $lock = Cache::lock($job->middleware()[0]->getLockKey($job), 600);
+    $lock->get();
+
+    SyncProjectDocuments::dispatch('missing');
+
+    $this->artisan('queue:work', ['--once' => true, '--tries' => 1]);
+    $this->artisan('queue:work', ['--once' => true, '--tries' => 1]);
+
+    $lock->release();
+
+    $this->artisan('queue:work', ['--once' => true, '--tries' => 1]);
+
+    Event::assertNotDispatched(JobFailed::class);
+    expect(DB::table('jobs')->count())->toBe(0);
 });

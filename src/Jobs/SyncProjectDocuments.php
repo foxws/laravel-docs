@@ -23,9 +23,27 @@ final class SyncProjectDocuments implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    /** The extra tries are for waiting on the lock, not for repeating a failed sync. */
+    public int $maxExceptions = 1;
+
+    public bool $failOnTimeout = true;
+
     public function __construct(
         public readonly string $projectSlug,
     ) {}
+
+    /**
+     * Every release by the overlap lock counts as an attempt, so allow enough
+     * of them to outlast the lock: with a worker's default of one try, the
+     * waiting job would fail and cancel the rest of its chain.
+     */
+    public function tries(): int
+    {
+        $releaseAfter = max(1, (int) config('docs.sync.queue.overlap_release_after', 30));
+        $expireAfter = (int) config('docs.sync.queue.overlap_expires_after', 600);
+
+        return (int) ceil($expireAfter / $releaseAfter) + 2;
+    }
 
     /**
      * Keyed by project slug, so two syncs of the same project never run at

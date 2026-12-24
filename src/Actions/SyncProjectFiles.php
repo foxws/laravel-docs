@@ -46,6 +46,12 @@ final class SyncProjectFiles
             return;
         }
 
+        // Same guard as SyncVersionDocuments: an empty tree is a stale read or a
+        // missing folder, not a repository that dropped all of its files.
+        if ($tree['tree'] === []) {
+            return;
+        }
+
         $entries = $this->matchingEntries($tree['tree'], $paths);
 
         // A truncated tree may be missing files that still exist at the source.
@@ -57,9 +63,9 @@ final class SyncProjectFiles
 
         $entries
             ->reject(fn (array $entry): bool => $stored->get($entry['path']) === $entry['sha'])
-            ->each(function (array $entry) use ($client, $project, $ref): void {
+            ->each(function (array $entry) use ($client, $project, $tree): void {
                 try {
-                    $content = $client->fetchRawContent($project->sourceLocation(), $ref, $entry['path']);
+                    $content = $client->fetchRawContent($project->sourceLocation(), $tree['sha'], $entry['path']);
                 } catch (HttpClientException|RuntimeException $e) {
                     report($e);
 

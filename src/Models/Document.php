@@ -127,7 +127,7 @@ class Document extends Model implements Htmlable
      */
     public function resolveSeoTitle(): string
     {
-        if (filled($title = $this->seo['title'] ?? null)) {
+        if (filled($title = $this->seoText('title'))) {
             return TextNormalizer::normalize($title);
         }
 
@@ -153,7 +153,7 @@ class Document extends Model implements Htmlable
      */
     public function resolveSeoDescription(int $excerptLength = 160, ?string $html = null): string
     {
-        if (filled($description = $this->seo['description'] ?? null)) {
+        if (filled($description = $this->seoText('description'))) {
             return TextNormalizer::normalize($description);
         }
 
@@ -166,6 +166,17 @@ class Document extends Model implements Htmlable
         }
 
         return TextNormalizer::normalize($html ?? $this->toHtml(), stripTags: true, limit: $excerptLength);
+    }
+
+    /**
+     * An SEO override from the front matter as text, or null if it isn't
+     * any: YAML types bare values, so `title: 2026` arrives as an int.
+     */
+    private function seoText(string $key): ?string
+    {
+        $value = $this->seo[$key] ?? null;
+
+        return is_scalar($value) && ! is_bool($value) ? (string) $value : null;
     }
 
     /**

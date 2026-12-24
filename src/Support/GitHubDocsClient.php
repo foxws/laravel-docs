@@ -30,7 +30,7 @@ final class GitHubDocsClient implements DocsClient
             fn (PendingRequest $http, string $token) => $http->withToken($token),
         )
             ->retry(config('docs.github.retry.times'), config('docs.github.retry.sleep_milliseconds'))
-            ->get("https://api.github.com/repos/{$repository}/git/trees/{$ref}", [
+            ->get("https://api.github.com/repos/{$repository}/git/trees/{$this->encodePath($ref)}", [
                 'recursive' => 1,
             ])
             ->throw()
@@ -50,13 +50,13 @@ final class GitHubDocsClient implements DocsClient
     public function fetchRawContent(string $repository, string $ref, string $path): string
     {
         return Http::retry(config('docs.github.retry.times'), config('docs.github.retry.sleep_milliseconds'))
-            ->get("https://raw.githubusercontent.com/{$repository}/{$ref}/{$this->encodePath($path)}")
+            ->get("https://raw.githubusercontent.com/{$repository}/{$this->encodePath($ref)}/{$this->encodePath($path)}")
             ->throw()
             ->body();
     }
 
     /**
-     * Percent-encode each segment of a repository path, so a file name with
+     * Percent-encode each segment of a repository path or ref, so a name with
      * a space, `#` or `?` still resolves instead of being cut off as a
      * fragment or query string.
      */

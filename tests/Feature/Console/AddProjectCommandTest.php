@@ -113,13 +113,13 @@ it('registers a default "latest"/"main" version and syncs it immediately with --
     Http::fake([
         'api.github.com/repos/foxws/laravel-podman/releases/latest' => Http::response(null, 404),
         'api.github.com/repos/foxws/laravel-podman/git/trees/main*' => Http::response([
-            'sha' => 'root-sha',
+            'sha' => 'root-tree-sha',
             'tree' => [
                 ['path' => 'docs/installation.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
             ],
             'truncated' => false,
         ], 200),
-        'raw.githubusercontent.com/foxws/laravel-podman/main/docs/installation.md' => Http::response('# Installation', 200),
+        'raw.githubusercontent.com/foxws/laravel-podman/root-tree-sha/docs/installation.md' => Http::response('# Installation', 200),
     ]);
 
     $this->artisan('docs:projects:add', [
@@ -146,13 +146,13 @@ it('syncs only the discovered release version with --sync when versions are requ
     Http::fake([
         'api.github.com/repos/foxws/laravel-podman/releases/latest' => Http::response(['tag_name' => 'v2.0.0'], 200),
         'api.github.com/repos/foxws/laravel-podman/git/trees/v2.0.0*' => Http::response([
-            'sha' => 'root-sha',
+            'sha' => 'root-tree-sha',
             'tree' => [
                 ['path' => 'docs/installation.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
             ],
             'truncated' => false,
         ], 200),
-        'raw.githubusercontent.com/foxws/laravel-podman/v2.0.0/docs/installation.md' => Http::response('# Installation', 200),
+        'raw.githubusercontent.com/foxws/laravel-podman/root-tree-sha/docs/installation.md' => Http::response('# Installation', 200),
     ]);
 
     $this->artisan('docs:projects:add', [
