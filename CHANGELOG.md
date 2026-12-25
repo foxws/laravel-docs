@@ -2,6 +2,26 @@
 
 All notable changes to `laravel-docs` will be documented in this file.
 
+## v2.0.2 - 2026-12-25
+
+- `docs:sync` reads files at the commit a ref resolved to, so a sync right after a push no longer stores outdated content that is never corrected.
+- A file that can't be stored, e.g. because its front matter isn't valid YAML, no longer keeps the version's other files from syncing. The error names the file.
+- A queued sync that waits for another sync of the same project no longer fails on a worker with one try, which cancelled the rest of the chain.
+- An empty git tree or a missing local folder no longer deletes the project's root files, such as its README.
+- Unquoted numbers in the `seo` front matter, like `title: 2026`, no longer throw.
+- Refs with a `#` or other special characters are encoded.
+
+**Upgrading:** nothing to change. A document that was stored with outdated content before this release is only corrected once its file changes, or when you delete the document and run `docs:sync` again.
+
+<!-- Release notes generated using configuration in .github/release.yml at 3b9b2dcd057bbdfcd4e3f65daa19e741fb8c0465 -->
+### What's Changed
+
+#### Other Changes
+
+* Keep docs:sync from storing stale files or stopping on one bad file by @francoism90 in https://github.com/foxws/laravel-docs/pull/44
+
+**Full Changelog**: https://github.com/foxws/laravel-docs/compare/v2.0.1...v2.0.2
+
 ## v2.0.1 - 2026-11-23
 
 - The `local` driver skips symlinked files, and only reads files whose real path is inside the project's base path. The base path itself may still be a symlink.
