@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Foxws\Docs\Support\GitHubDocsClient;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
@@ -62,4 +63,17 @@ it('does not retry a successful raw content fetch', function () {
     (new GitHubDocsClient)->fetchRawContent('foxws/example', 'v2.0.0', 'docs/installation.md');
 
     Http::assertSentCount(1);
+});
+
+it('percent-encodes a ref, keeping its slashes', function () {
+    Http::fake([
+        'api.github.com/*' => Http::response(['sha' => 'root-sha', 'tree' => []], 200),
+        'raw.githubusercontent.com/*' => Http::response('# Installation', 200),
+    ]);
+
+    (new GitHubDocsClient)->fetchTree('foxws/example', 'fix/issue#12');
+    (new GitHubDocsClient)->fetchRawContent('foxws/example', 'fix/issue#12', 'docs/installation.md');
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.github.com/repos/foxws/example/git/trees/fix/issue%2312?recursive=1');
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://raw.githubusercontent.com/foxws/example/fix/issue%2312/docs/installation.md');
 });

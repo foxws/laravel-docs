@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Foxws\Docs\Actions;
 
 use Foxws\Docs\Contracts\DocsClient;
+use Foxws\Docs\Exceptions\DocumentSyncException;
 use Foxws\Docs\Exceptions\EmptySourceTreeException;
 use Foxws\Docs\Models\Document;
 use Foxws\Docs\Models\Version;
@@ -34,7 +35,8 @@ final class SyncVersionDocuments
      *                                  tree. Callers decide the policy (skip and continue vs. abort);
      *                                  see SyncDocsCommand/SyncProjectDocuments.
      * @throws HttpClientException if GitHub can't be reached or refuses the request.
-     * @throws RuntimeException if a local project's file can't be read.
+     * @throws DocumentSyncException if a file can't be read or stored, once the other files are synced.
+     * @throws RuntimeException if a local project's folder can't be read.
      */
     public function handle(Version $version): void
     {
@@ -56,7 +58,7 @@ final class SyncVersionDocuments
             $this->pruneMissing($version, $entries->pluck('path'));
         }
 
-        $this->upsertChanged($version, $client, $entries);
+        $this->upsertChanged($version, $client, $entries, $tree['sha']);
 
         $version->update([
             'last_synced_at' => now(),
@@ -79,12 +81,21 @@ final class SyncVersionDocuments
     }
 
     /**
+     * Files are read at $sha, the commit GitHub resolved the ref to, rather
+     * than at the ref itself: raw.githubusercontent.com caches a branch for a
+     * few minutes, so right after a push it can still serve the old content,
+     * which would then be stored under the new blob sha and never corrected.
+     *
+     * A file that can't be stored doesn't keep the ones after it from
+     * syncing; the first failure is thrown at the end.
+     *
      * @param  Collection<int, array{path: string, sha: string}>  $entries
+     *
+     * @throws DocumentSyncException
      */
-    private function upsertChanged(Version $version, DocsClient $client, Collection $entries): void
+    private function upsertChanged(Version $version, DocsClient $client, Collection $entries, string $sha): void
     {
         $project = $version->project;
-        $indexPath = $project->indexDocumentPath();
         $stored = $version->documents()->toBase()->get(['source_path', 'slug', 'blob_sha']);
         $storedShas = $stored->pluck('blob_sha', 'source_path');
         $slugOwners = $stored->pluck('source_path', 'slug');
@@ -96,41 +107,62 @@ final class SyncVersionDocuments
             fn (array $a, array $b): int => $a['path'] <=> $b['path'],
         ]);
 
+        $failure = null;
+
         foreach ($entries as $entry) {
             if ($storedShas->get($entry['path']) === $entry['sha']) {
                 continue;
             }
 
-            $raw = $client->fetchRawContent($project->sourceLocation(), $version->ref, $entry['path']);
-            $parsed = $this->parser->parse($raw);
-            $stem = Str::of($entry['path'])->afterLast('/')->beforeLast('.md');
-
-            $frontMatter = $parsed->frontMatter;
-
-            $slug = $this->uniqueSlug(
-                $slugOwners,
-                $entry['path'],
-                $this->resolveSlug($frontMatter['slug'] ?? null, $stem->toString()),
-                $this->pathSlug($entry['path'], $project->docs_path),
-            );
-
-            $version->documents()->updateOrCreate(
-                ['source_path' => $entry['path']],
-                [
-                    'slug' => $slug,
-                    'title' => $this->frontMatterText($frontMatter, 'title') ?? $stem->headline()->toString(),
-                    'body' => $parsed->markdown,
-                    'order' => is_numeric($frontMatter['order'] ?? null) ? (int) $frontMatter['order'] : 0,
-                    'section' => $this->frontMatterText($frontMatter, 'section'),
-                    'blob_sha' => $entry['sha'],
-                    'searchable' => $this->frontMatterBoolean($frontMatter, 'searchable') ?? true,
-                    'seo' => $this->frontMatterArray($frontMatter, 'seo'),
-                ],
-            );
-
-            if ($entry['path'] === $indexPath) {
-                $project->update(['metadata' => $this->frontMatterArray($frontMatter, 'metadata')]);
+            try {
+                $this->upsertDocument($version, $client, $entry, $sha, $slugOwners);
+            } catch (RuntimeException $e) {
+                $failure ??= new DocumentSyncException($version, $entry['path'], $e);
             }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
+        }
+    }
+
+    /**
+     * @param  array{path: string, sha: string}  $entry
+     * @param  Collection<string, string>  $slugOwners
+     */
+    private function upsertDocument(Version $version, DocsClient $client, array $entry, string $sha, Collection $slugOwners): void
+    {
+        $project = $version->project;
+
+        $raw = $client->fetchRawContent($project->sourceLocation(), $sha, $entry['path']);
+        $parsed = $this->parser->parse($raw);
+        $stem = Str::of($entry['path'])->afterLast('/')->beforeLast('.md');
+
+        $frontMatter = $parsed->frontMatter;
+
+        $slug = $this->uniqueSlug(
+            $slugOwners,
+            $entry['path'],
+            $this->resolveSlug($frontMatter['slug'] ?? null, $stem->toString()),
+            $this->pathSlug($entry['path'], $project->docs_path),
+        );
+
+        $version->documents()->updateOrCreate(
+            ['source_path' => $entry['path']],
+            [
+                'slug' => $slug,
+                'title' => $this->frontMatterText($frontMatter, 'title') ?? $stem->headline()->toString(),
+                'body' => $parsed->markdown,
+                'order' => is_numeric($frontMatter['order'] ?? null) ? (int) $frontMatter['order'] : 0,
+                'section' => $this->frontMatterText($frontMatter, 'section'),
+                'blob_sha' => $entry['sha'],
+                'searchable' => $this->frontMatterBoolean($frontMatter, 'searchable') ?? true,
+                'seo' => $this->frontMatterArray($frontMatter, 'seo'),
+            ],
+        );
+
+        if ($entry['path'] === $project->indexDocumentPath()) {
+            $project->update(['metadata' => $this->frontMatterArray($frontMatter, 'metadata')]);
         }
     }
 

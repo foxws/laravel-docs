@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Foxws\Docs\Exceptions\DocumentSyncException;
 use Foxws\Docs\Exceptions\EmptySourceTreeException;
 use Foxws\Docs\Models\Document;
 use Foxws\Docs\Models\Project;
@@ -44,8 +45,8 @@ it('creates new documents from a fresh project', function () {
             ['path' => 'docs/installation.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
             ['path' => 'docs/usage.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-b', 'size' => 1024, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/installation.md' => Http::response("---\ntitle: Installation\norder: 1\n---\n\n# Installation", 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/usage.md' => Http::response("---\ntitle: Usage\norder: 2\n---\n\n# Usage", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/installation.md' => Http::response("---\ntitle: Installation\norder: 1\n---\n\n# Installation", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/usage.md' => Http::response("---\ntitle: Usage\norder: 2\n---\n\n# Usage", 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -71,7 +72,7 @@ it('collapses stray whitespace in a front matter title and section', function ()
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/getting-started.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/getting-started.md' => Http::response($rawContent, 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/getting-started.md' => Http::response($rawContent, 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -88,7 +89,7 @@ it('stores the front matter slug without surrounding slashes', function (string 
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/index.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/index.md' => Http::response("---\nslug: {$frontMatterSlug}\n---\n\n# Introduction", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/index.md' => Http::response("---\nslug: {$frontMatterSlug}\n---\n\n# Introduction", 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -115,7 +116,7 @@ it('updates a document when its blob sha changes', function () {
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/installation.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'new-sha', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/installation.md' => Http::response("---\ntitle: Installation\n---\n\n# New content", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/installation.md' => Http::response("---\ntitle: Installation\n---\n\n# New content", 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -141,7 +142,7 @@ it('skips fetching raw content when the blob sha is unchanged', function () {
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/usage.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-b', 'size' => 1024, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/usage.md' => Http::response('should not be fetched', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/usage.md' => Http::response('should not be fetched', 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -231,7 +232,7 @@ it('does not update last_synced_at when the sync fails partway', function () {
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/installation.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/installation.md' => Http::response('server error', 500),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/installation.md' => Http::response('server error', 500),
     ]);
 
     Exceptions::fake();
@@ -257,7 +258,7 @@ it('reports a version that fails to sync and still syncs the next project', func
         'api.github.com/repos/foxws/other/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/installation.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/other/main/docs/installation.md' => Http::response('# Installation', 200),
+        'raw.githubusercontent.com/foxws/other/root-tree-sha/docs/installation.md' => Http::response('# Installation', 200),
     ]);
 
     Exceptions::fake();
@@ -278,7 +279,7 @@ it("promotes the index document's metadata front matter onto the project", funct
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/index.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/index.md' => Http::response(
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/index.md' => Http::response(
             "---\nslug: /\nmetadata:\n  role: CONTAINERS\n  eyebrow: 'CONTAINERS · ROOTLESS'\n---\n\n# Introduction",
             200,
         ),
@@ -299,7 +300,7 @@ it('leaves project metadata alone for documents other than the index', function 
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/installation.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/installation.md' => Http::response(
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/installation.md' => Http::response(
             "---\nmetadata:\n  role: SHOULD NOT APPLY\n---\n\n# Installation",
             200,
         ),
@@ -318,7 +319,7 @@ it('sets project metadata to null when the index document declares none', functi
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/index.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/index.md' => Http::response('# Introduction, no front matter', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/index.md' => Http::response('# Introduction, no front matter', 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -341,7 +342,7 @@ it('does not re-derive metadata when the index document is unchanged', function 
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/index.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'unchanged-sha', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/index.md' => Http::response('should not be fetched', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/index.md' => Http::response('should not be fetched', 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -360,7 +361,7 @@ it('only syncs the project matching --project', function () {
         'api.github.com/repos/foxws/example-a/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/installation.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example-a/main/docs/installation.md' => Http::response('# Installation', 200),
+        'raw.githubusercontent.com/foxws/example-a/root-tree-sha/docs/installation.md' => Http::response('# Installation', 200),
     ]);
 
     $this->artisan('docs:sync', ['--project' => 'example-a'])->assertSuccessful();
@@ -382,7 +383,7 @@ it('stores each project root file', function () {
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'README.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'readme-sha', 'size' => 64, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/README.md' => Http::response('Intro.', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/README.md' => Http::response('Intro.', 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -419,7 +420,7 @@ it('casts non-string front matter values instead of failing the sync', function 
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/releases.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/releases.md' => Http::response("---\ntitle: 2024\nsection: [a, b]\norder: first\nseo: none\n---\n\n# Releases", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/releases.md' => Http::response("---\ntitle: 2024\nsection: [a, b]\norder: first\nseo: none\n---\n\n# Releases", 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -438,7 +439,7 @@ it('percent-encodes each path segment when fetching raw content', function () {
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/what is #new.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/what%20is%20%23new.md' => Http::response('# New', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/what%20is%20%23new.md' => Http::response('# New', 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -458,12 +459,12 @@ it('gives a file whose slug is already taken in its version a path-derived slug'
             ['path' => 'docs/x/guides/intro.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-e', 'size' => 512, 'url' => '...'],
             ['path' => 'docs/x/guides-intro.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-f', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/x/guides/intro.md' => Http::response("---\nslug: guides-intro\n---\n\n# Clash", 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/x/guides-intro.md' => Http::response("---\nslug: guides-intro\n---\n\n# Clash", 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/guides/intro.md' => Http::response('# Guides', 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/intro.md' => Http::response('# Intro', 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/reference/intro.md' => Http::response('# Reference', 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/start.md' => Http::response("---\nslug: intro\n---\n\n# Start", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/x/guides/intro.md' => Http::response("---\nslug: guides-intro\n---\n\n# Clash", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/x/guides-intro.md' => Http::response("---\nslug: guides-intro\n---\n\n# Clash", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/guides/intro.md' => Http::response('# Guides', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/intro.md' => Http::response('# Intro', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/reference/intro.md' => Http::response('# Reference', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/start.md' => Http::response("---\nslug: intro\n---\n\n# Start", 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -493,7 +494,7 @@ it('keeps the slug of an unchanged document when another file claims it', functi
             ['path' => 'docs/guides/intro.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
             ['path' => 'docs/intro.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'intro-sha', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/guides/intro.md' => Http::response('# Guides', 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/guides/intro.md' => Http::response('# Guides', 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -511,7 +512,7 @@ it('reads a front matter searchable flag written as a word', function (string $v
         'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
             ['path' => 'docs/internal.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
         ]), 200),
-        'raw.githubusercontent.com/foxws/example/main/docs/internal.md' => Http::response("---\nsearchable: {$value}\n---\n\n# Internal", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/internal.md' => Http::response("---\nsearchable: {$value}\n---\n\n# Internal", 200),
     ]);
 
     $this->artisan('docs:sync')->assertSuccessful();
@@ -525,3 +526,25 @@ it('reads a front matter searchable flag written as a word', function (string $v
     ['yes', true],
     ['nonsense', true],
 ]);
+
+it('still syncs the other files when one has invalid front matter, and fails the version', function () {
+    $version = fakeVersion();
+
+    Http::fake([
+        'api.github.com/repos/foxws/example/git/trees/main*' => Http::response(fakeTreeResponse([
+            ['path' => 'docs/broken.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-a', 'size' => 512, 'url' => '...'],
+            ['path' => 'docs/usage.md', 'mode' => '100644', 'type' => 'blob', 'sha' => 'blob-sha-b', 'size' => 512, 'url' => '...'],
+        ]), 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/broken.md' => Http::response("---\ntitle: Broken: [\n---\n\n# Broken", 200),
+        'raw.githubusercontent.com/foxws/example/root-tree-sha/docs/usage.md' => Http::response('# Usage', 200),
+    ]);
+
+    Exceptions::fake();
+
+    $this->artisan('docs:sync')->assertFailed();
+
+    expect($version->documents()->pluck('source_path')->all())->toBe(['docs/usage.md'])
+        ->and($version->refresh()->last_synced_at)->toBeNull();
+
+    Exceptions::assertReported(DocumentSyncException::class);
+});
